@@ -9,7 +9,7 @@ case "$target" in
     *) echo "用法：scripts/package.sh [all|windows|mac]" >&2; exit 2 ;;
 esac
 mkdir -p "$root/build"
-tools="$(mktemp -d "$root/build/.package.XXXXXX")"
+tools="$(mktemp -d /tmp/excelimage-package.XXXXXX)"
 trap 'rm -rf -- "$tools"' EXIT
 
 version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' viva.toml)"
@@ -23,7 +23,7 @@ tar -xzf "$crate" -C "$tools"
 manifest="$tools/$quantizer_source/Cargo.toml"
 export RUSTC="$(rustup which --toolchain stable rustc)"
 cargo_args=(--manifest-path "$manifest" --target-dir "$tools/cargo-target" --release --locked
-    --no-default-features --features png-static,z-static)
+    --no-default-features)
 
 go mod download all
 go list -m -f '{{if not .Main}}{{.Path}} {{.Dir}}{{end}}' all > "$tools/go-modules"
@@ -41,7 +41,8 @@ if [[ "$target" = all || "$target" = windows ]]; then
     CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc \
     CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
     RUSTFLAGS='-C target-feature=+crt-static' \
-        rustup run stable cargo build "${cargo_args[@]}" --target x86_64-pc-windows-gnu
+        rustup run stable cargo build "${cargo_args[@]}" --target x86_64-pc-windows-gnu \
+            --features png-static,z-static
     CGO_ENABLED=1 go tool viva package --target windows --arch amd64 --format zip --no-sign \
         --file "$tools/cargo-target/x86_64-pc-windows-gnu/release/pngquant.exe=bin/pngquant.exe" \
         --file "$tools/$quantizer_source/COPYRIGHT=bin/pngquant-COPYRIGHT" \
@@ -50,7 +51,16 @@ if [[ "$target" = all || "$target" = windows ]]; then
 fi
 
 if [[ "$target" = all || "$target" = mac ]]; then
-    MACOSX_DEPLOYMENT_TARGET=13.0 rustup run stable cargo build "${cargo_args[@]}" --target aarch64-apple-darwin
+    # The locked libpng looks for the classic Mac fp.h unless math.h is already included.
+    mac_header="$tools/$quantizer_source/macos-compat.h"
+    cat > "$mac_header" <<'EOF'
+#ifndef __ASSEMBLER__
+#include <math.h>
+#endif
+EOF
+    CFLAGS_aarch64_apple_darwin="-include $mac_header" MACOSX_DEPLOYMENT_TARGET=13.0 \
+        rustup run stable cargo build "${cargo_args[@]}" --target aarch64-apple-darwin \
+        --features png-static
     CGO_ENABLED=1 go tool viva package --target darwin --arch arm64 --format app --no-sign -o "$root/build/ExcelImage.app"
 
     bundle="$root/build/ExcelImage.app"
@@ -68,7 +78,8 @@ if [[ "$target" = all || "$target" = mac ]]; then
     mkdir "$tools/dmg"
     ditto "$bundle" "$tools/dmg/ExcelImage.app"
     ln -s /Applications "$tools/dmg/Applications"
-    hdiutil create -volname "ExcelImage" -srcfolder "$tools/dmg" -format UDZO "$tools/$stem.dmg"
+    hdiutil makehybrid -hfs -hfs-volume-name "ExcelImage" -o "$tools/hybrid.dmg" "$tools/dmg"
+    hdiutil convert "$tools/hybrid.dmg" -format UDZO -o "$tools/$stem.dmg"
     mv -f "$tools/$stem.zip" "$tools/$stem.dmg" "$root/build/"
 
     # Both binaries use this locked source tree and the build flags above.
