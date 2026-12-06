@@ -78,8 +78,7 @@ EOF
     mkdir "$tools/dmg"
     ditto "$bundle" "$tools/dmg/ExcelImage.app"
     ln -s /Applications "$tools/dmg/Applications"
-    hdiutil makehybrid -hfs -hfs-volume-name "ExcelImage" -o "$tools/hybrid.dmg" "$tools/dmg"
-    hdiutil convert "$tools/hybrid.dmg" -format UDZO -o "$tools/$stem.dmg"
+    hdiutil create -volname "ExcelImage" -fs HFS+ -srcfolder "$tools/dmg" -format UDZO "$tools/$stem.dmg"
     mv -f "$tools/$stem.zip" "$tools/$stem.dmg" "$root/build/"
 
     # Both binaries use this locked source tree and the build flags above.

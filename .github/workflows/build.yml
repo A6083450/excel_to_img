@@ -64,7 +64,12 @@ jobs:
             stem="ExcelImage-$APP_VERSION-macos-arm64"
             unzip -t "build/$stem.zip"
             hdiutil verify "build/$stem.dmg"
-            build/ExcelImage.app/Contents/Helpers/pngquant --version
+            mountpoint=$(mktemp -d)
+            hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "build/$stem.dmg"
+            trap 'hdiutil detach "$mountpoint"' EXIT
+            codesign --verify --deep --strict "$mountpoint/ExcelImage.app"
+            [[ $(readlink "$mountpoint/Applications") == /Applications ]]
+            "$mountpoint/ExcelImage.app/Contents/Helpers/pngquant" --version
             cp "build/$stem.zip" "build/$stem.dmg" build/pngquant-3.0.3-source.tar.gz release/
           else
             archive="ExcelImage-$APP_VERSION-windows-amd64.zip"
