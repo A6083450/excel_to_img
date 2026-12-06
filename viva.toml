@@ -1,0 +1,14 @@
+[app]
+name = "ExcelImage"
+id = "local.excelimage"
+version = "0.1.6"
+executable = "ExcelImage"
+package = "./cmd/excel-image"
+icon = "assets/icon.png"
+
+[build]
+out = "build"
+
+[mac]
+min_system = "13.0"
+category = "public.app-category.productivity"
